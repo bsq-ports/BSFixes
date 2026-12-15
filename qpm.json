@@ -52,7 +52,7 @@
   "dependencies": [
     {
       "id": "beatsaber-hook",
-      "versionRange": "^9.3.0",
+      "versionRange": ">=9.0.0, <9.5.0",
       "additionalData": {}
     },
     {
