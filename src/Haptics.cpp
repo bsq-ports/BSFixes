@@ -10,7 +10,7 @@
 
 #include "Haptics.hpp"
 #include "logging.hpp"
-#include "beatsaber-hook/shared/hooking.hpp"
+#include "beatsaber-hook/hooking.hpp"
 #include "GlobalNamespace/UnityXRHelper.hpp"
 #include "UnityEngine/XR/XRNode.hpp"
 

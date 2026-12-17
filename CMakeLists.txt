@@ -1,67 +1,48 @@
 cmake_minimum_required(VERSION 3.22)
 
-option(QUEST "Build for quest" ON)
+file(READ "${CMAKE_CURRENT_LIST_DIR}/qpm2.json" QPM_MANIFEST)
+string(JSON PACKAGE_ID GET "${QPM_MANIFEST}" id)
+string(JSON PACKAGE_VERSION GET "${QPM_MANIFEST}" version)
 
-# Globals
+if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/ndkpath.txt")
+    file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/ndkpath.txt" ANDROID_NDK_PATH LIMIT_COUNT 1)
+elseif(DEFINED ENV{ANDROID_NDK_HOME})
+    set(ANDROID_NDK_PATH "$ENV{ANDROID_NDK_HOME}")
+else()
+    message(FATAL_ERROR "Run qpm2 ndk resolve before configuring")
+endif()
+file(TO_CMAKE_PATH "${ANDROID_NDK_PATH}" ANDROID_NDK_PATH)
+set(CMAKE_TOOLCHAIN_FILE "${ANDROID_NDK_PATH}/build/cmake/android.toolchain.cmake")
+set(ANDROID_PLATFORM 24)
+set(ANDROID_ABI arm64-v8a)
+set(ANDROID_STL c++_static)
+set(ANDROID_USE_LEGACY_TOOLCHAIN_FILE OFF)
+
+project(BSFixes LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 23)
-set(CMAKE_CXX_STANDARD_REQUIRED 23)
-set(CMAKE_EXPORT_COMPILE_COMMANDS TRUE)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 
-set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src)
-set(INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include)
-
-add_compile_options(-frtti -fexceptions -fvisibility=hidden -fPIE -fPIC)
-add_link_options(-Wl,--exclude-libs,ALL)
-
-# Include. Include order matters!
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/utils.cmake)
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/qpm.cmake)
-
-if(${CMAKE_BUILD_TYPE} STREQUAL "RELEASE" OR ${CMAKE_BUILD_TYPE} STREQUAL "RelWithDebInfo" OR ${CMAKE_BUILD_TYPE} STREQUAL "MinSizeRel")
-        message(STATUS "Release optimizations enabled")
-        # Better optimizations
-        add_compile_options(-O3)
-
-        # LTO
-        set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
-        add_compile_options(-flto)
-endif()
-
-if(${CMAKE_BUILD_TYPE} STREQUAL "DEBUG" OR ${CMAKE_BUILD_TYPE} STREQUAL "RelWithDebInfo")
-        add_compile_options(-g)
-endif()
-
-# Targets
-if(QUEST)
-        include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/targets/quest.cmake)
-endif()
-
-# Post build
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/strip.cmake)
-
-project( BSFixes
-        VERSION ${PACKAGE_VERSION})
-
-add_compile_definitions(MOD_ID="${CMAKE_PROJECT_NAME}")
-add_compile_definitions(VERSION="${CMAKE_PROJECT_VERSION}")
-
-# Set COMPILE_ID for qpm purposes
-set(COMPILE_ID ${CMAKE_PROJECT_NAME})
-
-# recursively get all src files
-RECURSE_FILES(cpp_file_list ${SOURCE_DIR}/*.cpp)
-RECURSE_FILES(c_file_list ${SOURCE_DIR}/*.c)
-
-add_library(
-        ${CMAKE_PROJECT_NAME}
-        SHARED
-        ${cpp_file_list}
-        ${c_file_list}
+include(cmake/qpm-toolchain.cmake)
+file(GLOB_RECURSE sources CONFIGURE_DEPENDS src/*.c src/*.cpp)
+add_library(BSFixes SHARED ${sources})
+target_include_directories(BSFixes PRIVATE include)
+target_compile_definitions(BSFixes PRIVATE MOD_ID="${PACKAGE_ID}" VERSION="${PACKAGE_VERSION}")
+target_compile_options(BSFixes PRIVATE -frtti -fexceptions)
+target_link_options(BSFixes PRIVATE -Wl,--exclude-libs,ALL -Wl,--no-undefined)
+set_target_properties(BSFixes PROPERTIES
+    INTERPROCEDURAL_OPTIMIZATION_RELEASE ON
+    INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ON
+    INTERPROCEDURAL_OPTIMIZATION_MINSIZEREL ON
 )
+target_link_libraries(BSFixes PRIVATE log)
+qpm_apply_toolchain(BSFixes)
 
-# for inline hook
-target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE -llog)
-
-
-target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${INCLUDE_DIR})
-target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${SHARED_DIR})
+add_custom_command(TARGET BSFixes POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:BSFixes>/debug"
+    COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:BSFixes>" "$<TARGET_FILE_DIR:BSFixes>/debug/"
+    COMMAND "${CMAKE_STRIP}" --strip-all "$<TARGET_FILE:BSFixes>"
+    VERBATIM
+)
