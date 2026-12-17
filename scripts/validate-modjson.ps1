@@ -1,6 +1,6 @@
 $mod = "./mod.json"
 $modTemplate = "./mod.template.json"
-$qpmShared = "./qpm.shared.json"
+$qpmShared = "./qpm2.shared.json"
 
 if (Test-Path -Path $modTemplate) {
     $update = -not (Test-Path -Path $mod)
@@ -14,7 +14,7 @@ if (Test-Path -Path $modTemplate) {
     }
 
     if ($update) {
-        & qpm qmod manifest
+        & qpm2 qmod manifest --offline
         if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
         }
@@ -25,7 +25,7 @@ elseif (-not (Test-Path -Path $mod)) {
     exit 1
 }
 
-Write-Output "Creating qmod from mod.json"
+Write-Output "Checking mod.json"
 
 $psVersion = $PSVersionTable.PSVersion.Major
 if ($psVersion -ge 6) {
